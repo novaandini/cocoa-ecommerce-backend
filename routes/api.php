@@ -3,6 +3,8 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BatchController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\OrderController;
+use App\Http\Controllers\OrderItemController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\QualityCheckController;
 use App\Http\Controllers\UserController;
@@ -38,4 +40,15 @@ Route::middleware(['auth:sanctum', EnsureUserIsAdmin::class])->group(function ()
     Route::apiResource('users', UserController::class)->only(['index', 'show', 'update']);
     Route::apiResource('batches', BatchController::class);
     Route::apiResource('quality-checks', QualityCheckController::class);
+    Route::apiResource('orders', OrderController::class)->only(['update', 'destroy']);
+    Route::apiResource('orders.items', OrderItemController::class)
+        ->only(['store', 'update', 'destroy'])
+        ->parameters(['items' => 'orderItem']);
+});
+
+Route::middleware('auth:sanctum')->group(function (): void {
+    Route::apiResource('orders', OrderController::class)->only(['index', 'store', 'show']);
+    Route::get('orders/{order}/items', [OrderItemController::class, 'index'])->name('orders.items.index');
+    Route::get('orders/{order}/status-histories', [OrderController::class, 'statusHistories'])
+        ->name('orders.status-histories.index');
 });
