@@ -16,6 +16,7 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrderController extends Controller
 {
@@ -54,7 +55,7 @@ class OrderController extends Controller
             $query->where('order_number', 'like', "%{$search}%");
         }
 
-        return OrderResource::collection($query->paginate());
+        return OrderResource::collection($query->paginate($this->perPage($request)));
     }
 
     public function store(StoreOrderRequest $request): JsonResponse
@@ -248,5 +249,39 @@ class OrderController extends Controller
     private function generateOrderNumber(): string
     {
         return 'ORD-'.now()->format('Ymd').'-'.strtoupper(Str::random(6));
+    }
+
+    public function export(Request $request): StreamedResponse
+    {
+        return $this->exportTable(
+            request: $request,
+            query: Order::query()->with('customer')->orderBy('id'),
+            filePrefix: 'Order',
+            sheetName: 'Orders',
+            headers: [
+                'ID',
+                'Order Number',
+                'Customer',
+                'Order Status',
+                'Payment Status',
+                'Shipping Address',
+                'Shipping Fee',
+                'Total Amount',
+                'Ordered At',
+                'Created At',
+            ],
+            rowMapper: static fn (Order $order): array => [
+                $order->id,
+                $order->order_number,
+                $order->customer?->company_name,
+                $order->order_status,
+                $order->payment_status,
+                $order->shipping_address,
+                $order->shipping_fee,
+                $order->total_amount,
+                $order->ordered_at?->toDateTimeString(),
+                $order->created_at?->toDateTimeString(),
+            ],
+        );
     }
 }

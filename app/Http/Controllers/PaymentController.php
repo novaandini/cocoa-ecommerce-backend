@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PaymentController extends Controller
 {
@@ -48,7 +49,7 @@ class PaymentController extends Controller
             $query->where('payment_method', $request->string('payment_method')->toString());
         }
 
-        return PaymentResource::collection($query->paginate());
+        return PaymentResource::collection($query->paginate($this->perPage($request)));
     }
 
     public function store(StorePaymentRequest $request): JsonResponse
@@ -194,5 +195,43 @@ class PaymentController extends Controller
         return response()->json([
             'message' => 'Notification processed successfully.',
         ]);
+    }
+
+    public function export(Request $request): StreamedResponse
+    {
+        return $this->exportTable(
+            request: $request,
+            query: Payment::query()->with('order')->orderBy('id'),
+            filePrefix: 'Payment',
+            sheetName: 'Payments',
+            headers: [
+                'ID',
+                'Order Number',
+                'Payment Gateway',
+                'Gateway Order ID',
+                'Transaction ID',
+                'Payment Method',
+                'Transaction Status',
+                'Fraud Status',
+                'Gross Amount',
+                'Currency',
+                'Transaction Time',
+                'Settlement Time',
+            ],
+            rowMapper: static fn (Payment $payment): array => [
+                $payment->id,
+                $payment->order?->order_number,
+                $payment->payment_gateway,
+                $payment->gateway_order_id,
+                $payment->transaction_id,
+                $payment->payment_method,
+                $payment->transaction_status,
+                $payment->fraud_status,
+                $payment->gross_amount,
+                $payment->currency,
+                $payment->transaction_time?->toDateTimeString(),
+                $payment->settlement_time?->toDateTimeString(),
+            ],
+        );
     }
 }

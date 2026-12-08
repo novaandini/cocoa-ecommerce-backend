@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class BatchController extends Controller
 {
@@ -32,7 +33,7 @@ class BatchController extends Controller
             });
         }
 
-        return BatchResource::collection($query->paginate());
+        return BatchResource::collection($query->paginate($this->perPage($request)));
     }
 
     public function store(StoreBatchRequest $request): JsonResponse
@@ -83,5 +84,43 @@ class BatchController extends Controller
         return response()->json([
             'message' => 'Batch deleted successfully.',
         ], 200);
+    }
+
+    public function export(Request $request): StreamedResponse
+    {
+        return $this->exportTable(
+            request: $request,
+            query: Batch::query()->with('product')->orderBy('id'),
+            filePrefix: 'Batch',
+            sheetName: 'Batches',
+            headers: [
+                'ID',
+                'Product Code',
+                'Product Name',
+                'Batch Code',
+                'Origin',
+                'Harvest Date',
+                'Production Date',
+                'Initial Quantity (kg)',
+                'Available Quantity (kg)',
+                'Notes',
+                'Created At',
+                'Updated At',
+            ],
+            rowMapper: static fn (Batch $batch): array => [
+                $batch->id,
+                $batch->product?->product_code,
+                $batch->product?->product_name,
+                $batch->batch_code,
+                $batch->origin,
+                $batch->harvest_date?->toDateString(),
+                $batch->production_date?->toDateString(),
+                $batch->initial_quantity_kg,
+                $batch->available_quantity_kg,
+                $batch->notes,
+                $batch->created_at?->toDateTimeString(),
+                $batch->updated_at?->toDateTimeString(),
+            ],
+        );
     }
 }

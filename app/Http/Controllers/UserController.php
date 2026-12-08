@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class UserController extends Controller
 {
@@ -32,7 +33,7 @@ class UserController extends Controller
             $query->where('is_active', $request->boolean('is_active'));
         }
 
-        return UserResource::collection($query->paginate());
+        return UserResource::collection($query->paginate($this->perPage($request)));
     }
 
     public function show(User $user): UserResource
@@ -54,5 +55,37 @@ class UserController extends Controller
 
         return (new UserResource($user->refresh()))
             ->additional(['message' => 'User updated successfully.']);
+    }
+
+    public function export(Request $request): StreamedResponse
+    {
+        return $this->exportTable(
+            request: $request,
+            query: User::query()->orderBy('id'),
+            filePrefix: 'User',
+            sheetName: 'Users',
+            headers: [
+                'ID',
+                'Name',
+                'Email',
+                'Phone Number',
+                'Role',
+                'Is Active',
+                'SSO Provider',
+                'Created At',
+                'Updated At',
+            ],
+            rowMapper: static fn (User $user): array => [
+                $user->id,
+                $user->name,
+                $user->email,
+                $user->phone_number,
+                $user->role,
+                $user->is_active ? 'Yes' : 'No',
+                $user->sso_provider,
+                $user->created_at?->toDateTimeString(),
+                $user->updated_at?->toDateTimeString(),
+            ],
+        );
     }
 }

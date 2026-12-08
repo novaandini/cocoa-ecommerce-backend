@@ -9,6 +9,7 @@ use App\Models\QualityCheck;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class QualityCheckController extends Controller
 {
@@ -31,7 +32,7 @@ class QualityCheckController extends Controller
             $query->where('quality_result', $request->string('quality_result')->toString());
         }
 
-        return QualityCheckResource::collection($query->paginate());
+        return QualityCheckResource::collection($query->paginate($this->perPage($request)));
     }
 
     public function store(StoreQualityCheckRequest $request): JsonResponse
@@ -66,5 +67,41 @@ class QualityCheckController extends Controller
         $qualityCheck->delete();
 
         return response()->json(null, 204);
+    }
+
+    public function export(Request $request): StreamedResponse
+    {
+        return $this->exportTable(
+            request: $request,
+            query: QualityCheck::query()->with(['batch.product', 'checkedBy'])->orderBy('id'),
+            filePrefix: 'QualityCheck',
+            sheetName: 'Quality Checks',
+            headers: [
+                'ID',
+                'Batch Code',
+                'Product Name',
+                'Checked By',
+                'Moisture (%)',
+                'Fermentation (%)',
+                'Defective Beans (%)',
+                'Quality Result',
+                'Notes',
+                'Checked At',
+                'Created At',
+            ],
+            rowMapper: static fn (QualityCheck $check): array => [
+                $check->id,
+                $check->batch?->batch_code,
+                $check->batch?->product?->product_name,
+                $check->checkedBy?->name,
+                $check->moisture_percentage,
+                $check->fermentation_percentage,
+                $check->defective_beans_percentage,
+                $check->quality_result,
+                $check->notes,
+                $check->checked_at?->toDateTimeString(),
+                $check->created_at?->toDateTimeString(),
+            ],
+        );
     }
 }
