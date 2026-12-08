@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('auth')->group(function (): void {
     Route::post('/register', [AuthController::class, 'register']);
     Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/sso/{provider}', [AuthController::class, 'sso'])->name('auth.sso');
     Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
     Route::post('/reset-password', [AuthController::class, 'resetPassword']);
 
@@ -39,10 +40,25 @@ Route::middleware(['auth:sanctum', EnsureUserIsAdmin::class])
     ->except(['index', 'show']);
 
 Route::middleware(['auth:sanctum', EnsureUserIsAdmin::class])->group(function (): void {
-    Route::apiResource('customers', CustomerController::class)->only(['index', 'show', 'update']);
+    Route::get('customers/export', [CustomerController::class, 'export'])->name('customers.export');
+    Route::get('users/export', [UserController::class, 'export'])->name('users.export');
+    Route::get('batches/export', [BatchController::class, 'export'])->name('batches.export');
+    Route::get('quality-checks/export', [QualityCheckController::class, 'export'])->name('quality-checks.export');
+    Route::get('orders/export', [OrderController::class, 'export'])->name('orders.export');
+    Route::get('payments/export', [PaymentController::class, 'export'])->name('payments.export');
+    Route::get('shipments/export', [ShipmentController::class, 'export'])->name('shipments.export');
+    Route::get('stock-movements/export', [StockMovementController::class, 'export'])->name('stock-movements.export');
+});
+
+Route::apiResource('customers', CustomerController::class)->only(['index']);
+Route::apiResource('batches', BatchController::class)->only(['index', 'show']);
+Route::apiResource('quality-checks', QualityCheckController::class)->only(['index', 'show']);
+
+Route::middleware(['auth:sanctum', EnsureUserIsAdmin::class])->group(function (): void {
+    Route::apiResource('customers', CustomerController::class)->only(['show', 'update']);
     Route::apiResource('users', UserController::class)->only(['index', 'show', 'update']);
-    Route::apiResource('batches', BatchController::class);
-    Route::apiResource('quality-checks', QualityCheckController::class);
+    Route::apiResource('batches', BatchController::class)->except(['index', 'show']);
+    Route::apiResource('quality-checks', QualityCheckController::class)->except(['index', 'show']);
     Route::apiResource('orders', OrderController::class)->only(['update', 'destroy']);
     Route::apiResource('orders.items', OrderItemController::class)
         ->only(['store', 'update', 'destroy'])
