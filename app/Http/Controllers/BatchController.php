@@ -6,12 +6,16 @@ use App\Http\Requests\StoreBatchRequest;
 use App\Http\Requests\UpdateBatchRequest;
 use App\Http\Resources\BatchResource;
 use App\Models\Batch;
+use App\Services\StockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
 
 class BatchController extends Controller
 {
+    public function __construct(private readonly StockService $stock) {}
+
     public function index(Request $request): AnonymousResourceCollection
     {
         $query = Batch::query()->with('product')->latest();
@@ -28,7 +32,12 @@ class BatchController extends Controller
         $validated = $request->validated();
         $validated['available_quantity_kg'] ??= $validated['initial_quantity_kg'];
 
-        $batch = Batch::create($validated);
+        $batch = DB::transaction(function () use ($validated, $request): Batch {
+            $batch = Batch::create($validated);
+            $this->stock->recordInitialBatchStock($batch, $request->user()->id);
+
+            return $batch;
+        });
 
         return (new BatchResource($batch->load('product')))
             ->additional(['message' => 'Batch created successfully.'])
@@ -64,7 +73,7 @@ class BatchController extends Controller
         $batch->delete();
 
         return response()->json([
-           'message' => 'Batch deleted successfully.',
+            'message' => 'Batch deleted successfully.',
         ], 200);
     }
 }

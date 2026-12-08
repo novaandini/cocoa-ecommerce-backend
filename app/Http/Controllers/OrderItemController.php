@@ -9,6 +9,7 @@ use App\Models\Batch;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Services\StockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -17,6 +18,8 @@ use Illuminate\Validation\ValidationException;
 
 class OrderItemController extends Controller
 {
+    public function __construct(private readonly StockService $stock) {}
+
     public function index(Request $request, Order $order): AnonymousResourceCollection|JsonResponse
     {
         $user = $request->user();
@@ -42,7 +45,7 @@ class OrderItemController extends Controller
         $pricePerKg = (float) $product->price_per_kg;
         $subtotal = round($quantityKg * $pricePerKg, 2);
 
-        $item = DB::transaction(function () use ($order, $product, $batchId, $quantityKg, $pricePerKg, $subtotal): OrderItem {
+        $item = DB::transaction(function () use ($request, $order, $product, $batchId, $quantityKg, $pricePerKg, $subtotal): OrderItem {
             $item = $order->orderItems()->create([
                 'product_id' => $product->id,
                 'batch_id' => $batchId,
@@ -51,6 +54,7 @@ class OrderItemController extends Controller
                 'subtotal' => $subtotal,
             ]);
 
+            $this->stock->allocateForOrderItem($order, $item, $request->user()->id);
             $this->recalculateOrderTotal($order);
 
             return $item;
@@ -79,12 +83,29 @@ class OrderItemController extends Controller
 
         $subtotal = round($quantityKg * (float) $orderItem->price_per_kg, 2);
 
-        DB::transaction(function () use ($order, $orderItem, $batchId, $quantityKg, $subtotal): void {
+        $oldBatchId = $orderItem->batch_id;
+        $oldQuantityKg = (float) $orderItem->quantity_kg;
+
+        DB::transaction(function () use ($request, $order, $orderItem, $oldBatchId, $oldQuantityKg, $batchId, $quantityKg, $subtotal): void {
+            if ($oldBatchId !== null && ($oldBatchId !== $batchId || $oldQuantityKg !== $quantityKg)) {
+                $this->stock->releaseForOrderItem(
+                    order: $order,
+                    batchId: $oldBatchId,
+                    quantityKg: $oldQuantityKg,
+                    recordedBy: $request->user()->id,
+                    notes: "Stock released from updated item on order {$order->order_number}.",
+                );
+            }
+
             $orderItem->update([
                 'batch_id' => $batchId,
                 'quantity_kg' => $quantityKg,
                 'subtotal' => $subtotal,
             ]);
+
+            if ($batchId !== null && ($oldBatchId !== $batchId || $oldQuantityKg !== $quantityKg)) {
+                $this->stock->allocateForOrderItem($order, $orderItem, $request->user()->id);
+            }
 
             $this->recalculateOrderTotal($order);
         });
@@ -93,7 +114,7 @@ class OrderItemController extends Controller
             ->additional(['message' => 'Order item updated successfully.']);
     }
 
-    public function destroy(Order $order, OrderItem $orderItem): JsonResponse
+    public function destroy(Request $request, Order $order, OrderItem $orderItem): JsonResponse
     {
         if ($orderItem->order_id !== $order->id) {
             return response()->json(['message' => 'Order item not found for this order.'], 404);
@@ -105,7 +126,17 @@ class OrderItemController extends Controller
             ], 409);
         }
 
-        DB::transaction(function () use ($order, $orderItem): void {
+        DB::transaction(function () use ($request, $order, $orderItem): void {
+            if ($orderItem->batch_id !== null) {
+                $this->stock->releaseForOrderItem(
+                    order: $order,
+                    batchId: $orderItem->batch_id,
+                    quantityKg: (float) $orderItem->quantity_kg,
+                    recordedBy: $request->user()->id,
+                    notes: "Stock released from removed item on order {$order->order_number}.",
+                );
+            }
+
             $orderItem->delete();
             $this->recalculateOrderTotal($order);
         });

@@ -8,6 +8,8 @@ use App\Http\Controllers\OrderItemController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\QualityCheckController;
+use App\Http\Controllers\ShipmentController;
+use App\Http\Controllers\StockMovementController;
 use App\Http\Controllers\UserController;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use Illuminate\Http\Request;
@@ -46,14 +48,21 @@ Route::middleware(['auth:sanctum', EnsureUserIsAdmin::class])->group(function ()
         ->only(['store', 'update', 'destroy'])
         ->parameters(['items' => 'orderItem']);
     Route::apiResource('payments', PaymentController::class)->only(['update', 'destroy']);
+    Route::apiResource('shipments', ShipmentController::class)->only(['store', 'update', 'destroy']);
+    Route::apiResource('stock-movements', StockMovementController::class)->only(['index', 'show']);
 });
 
 Route::post('payments/midtrans/notification', [PaymentController::class, 'notification'])
     ->name('payments.midtrans.notification');
 
+Route::post('shipments/biteship/webhook', [ShipmentController::class, 'webhook'])
+    ->name('shipments.biteship.webhook');
+
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::apiResource('orders', OrderController::class)->only(['index', 'store', 'show']);
     Route::apiResource('payments', PaymentController::class)->only(['index', 'store', 'show']);
+    Route::apiResource('shipments', ShipmentController::class)->only(['index', 'show']);
+    Route::get('shipments/{shipment}/track', [ShipmentController::class, 'track'])->name('shipments.track');
     Route::get('orders/{order}/items', [OrderItemController::class, 'index'])->name('orders.items.index');
     Route::get('orders/{order}/status-histories', [OrderController::class, 'statusHistories'])
         ->name('orders.status-histories.index');

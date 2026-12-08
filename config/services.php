@@ -41,4 +41,13 @@ return [
         'is_production' => (bool) env('MIDTRANS_IS_PRODUCTION', false),
     ],
 
+    'biteship' => [
+        'api_key' => env('BITESHIP_API_KEY'),
+        'base_url' => env('BITESHIP_BASE_URL', 'https://api.biteship.com/v1'),
+        'origin_postal_code' => env('BITESHIP_ORIGIN_POSTAL_CODE'),
+        'origin_contact_name' => env('BITESHIP_ORIGIN_CONTACT_NAME', 'Cocoa E-commerce'),
+        'origin_contact_phone' => env('BITESHIP_ORIGIN_CONTACT_PHONE'),
+        'origin_address' => env('BITESHIP_ORIGIN_ADDRESS', 'Jembrana, Bali'),
+    ],
+
 ];

@@ -9,6 +9,7 @@ use App\Http\Resources\OrderStatusHistoryResource;
 use App\Models\Batch;
 use App\Models\Order;
 use App\Models\Product;
+use App\Services\StockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -18,6 +19,8 @@ use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
+    public function __construct(private readonly StockService $stock) {}
+
     public function index(Request $request): AnonymousResourceCollection
     {
         $user = $request->user();
@@ -121,7 +124,16 @@ class OrderController extends Controller
                 'ordered_at' => now(),
             ]);
 
-            $order->orderItems()->createMany($preparedItems);
+            $createdItems = $order->orderItems()->createMany($preparedItems);
+
+            foreach ($createdItems as $index => $orderItem) {
+                $this->stock->allocateForOrderItem(
+                    order: $order,
+                    item: $orderItem,
+                    recordedBy: $user->id,
+                    errorKey: "items.{$index}.quantity_kg",
+                );
+            }
 
             $order->orderStatusHistories()->create([
                 'changed_by' => $user->id,
@@ -168,6 +180,10 @@ class OrderController extends Controller
             $order->update($updateData);
 
             if ($newStatus !== $previousStatus) {
+                if ($newStatus === 'cancelled' && $previousStatus !== 'cancelled') {
+                    $this->stock->restoreOrderStock($order, $request->user()->id);
+                }
+
                 $order->orderStatusHistories()->create([
                     'changed_by' => $request->user()->id,
                     'previous_status' => $previousStatus,
