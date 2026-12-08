@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Arr;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ShipmentController extends Controller
 {
@@ -47,7 +48,7 @@ class ShipmentController extends Controller
             $query->where('courier_name', $request->string('courier_name')->toString());
         }
 
-        return ShipmentResource::collection($query->paginate());
+        return ShipmentResource::collection($query->paginate($this->perPage($request)));
     }
 
     public function store(StoreShipmentRequest $request): JsonResponse
@@ -184,5 +185,39 @@ class ShipmentController extends Controller
         $user = $request->user();
 
         return $user->isAdmin() || $shipment->order->customer_id === $user->customer?->id;
+    }
+
+    public function export(Request $request): StreamedResponse
+    {
+        return $this->exportTable(
+            request: $request,
+            query: Shipment::query()->with('order')->orderBy('id'),
+            filePrefix: 'Shipment',
+            sheetName: 'Shipments',
+            headers: [
+                'ID',
+                'Order Number',
+                'Courier Name',
+                'Tracking Number',
+                'Shipping Address',
+                'Shipment Status',
+                'Shipped At',
+                'Estimated Arrival',
+                'Delivered At',
+                'Notes',
+            ],
+            rowMapper: static fn (Shipment $shipment): array => [
+                $shipment->id,
+                $shipment->order?->order_number,
+                $shipment->courier_name,
+                $shipment->tracking_number,
+                $shipment->shipping_address,
+                $shipment->shipment_status,
+                $shipment->shipped_at?->toDateTimeString(),
+                $shipment->estimated_arrival?->toDateTimeString(),
+                $shipment->delivered_at?->toDateTimeString(),
+                $shipment->notes,
+            ],
+        );
     }
 }
