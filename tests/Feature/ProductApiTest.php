@@ -135,3 +135,54 @@ it('returns 409 when deleting a product used by another resource', function () {
         ->assertStatus(409)
         ->assertJsonPath('message', 'This product cannot be deleted because it is used by batches or order items.');
 });
+
+it('allows admins to export products to CSV and Excel with date-stamped filenames', function () {
+    $customer = User::factory()->create([
+        'phone_number' => '081234567897',
+        'role' => 'customer',
+    ]);
+    $admin = User::factory()->create([
+        'phone_number' => '081234567898',
+        'role' => 'admin',
+    ]);
+
+    Product::create([
+        'product_code' => 'P012',
+        'product_name' => 'Cocoa Export Bean',
+        'product_type' => 'fermented',
+        'grade' => 'A',
+        'price_per_kg' => 250000,
+        'is_active' => true,
+        'updated_by' => $admin->id,
+    ]);
+
+    $this->getJson('/api/products/export')->assertUnauthorized();
+
+    Sanctum::actingAs($customer);
+    $this->getJson('/api/products/export')->assertForbidden();
+
+    Sanctum::actingAs($admin);
+    $date = now()->format('Y-m-d');
+
+    $csvResponse = $this->get('/api/products/export?format=csv');
+    $csvResponse->assertOk()
+        ->assertHeader('content-disposition', "attachment; filename=Product_{$date}.csv");
+
+    expect($csvResponse->streamedContent())
+        ->toContain('Product Code')
+        ->toContain('P012')
+        ->toContain('Cocoa Export Bean');
+
+    $excelResponse = $this->get('/api/products/export?format=excel');
+    $excelResponse->assertOk()
+        ->assertHeader('content-disposition', "attachment; filename=Product_{$date}.xls");
+
+    expect($excelResponse->streamedContent())
+        ->toContain('<Workbook')
+        ->toContain('P012')
+        ->toContain('Cocoa Export Bean');
+
+    $this->getJson('/api/products/export?format=pdf')
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['format']);
+});
