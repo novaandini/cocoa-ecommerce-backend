@@ -24,6 +24,14 @@ class BatchController extends Controller
             $query->where('product_id', $request->integer('product_id'));
         }
 
+        if ($request->filled('search')) {
+            $search = $request->string('search')->toString();
+            $query->where(function ($subQuery) use ($search): void {
+                $subQuery->where('batch_code', 'like', "%{$search}%")
+                    ->orWhere('origin', 'like', "%{$search}%");
+            });
+        }
+
         return BatchResource::collection($query->paginate());
     }
 

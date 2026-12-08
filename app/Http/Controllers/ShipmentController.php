@@ -43,6 +43,10 @@ class ShipmentController extends Controller
             $query->where('shipment_status', $request->string('shipment_status')->toString());
         }
 
+        if ($request->filled('courier_name')) {
+            $query->where('courier_name', $request->string('courier_name')->toString());
+        }
+
         return ShipmentResource::collection($query->paginate());
     }
 

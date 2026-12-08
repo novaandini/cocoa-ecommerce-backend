@@ -14,11 +14,31 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProductController extends Controller
 {
-    public function index(): AnonymousResourceCollection
+    public function index(Request $request): AnonymousResourceCollection
     {
-        return ProductResource::collection(
-            Product::query()->latest()->paginate(),
-        );
+        $query = Product::query()->latest();
+
+        if ($request->filled('search')) {
+            $search = $request->string('search')->toString();
+            $query->where(function ($subQuery) use ($search): void {
+                $subQuery->where('product_name', 'like', "%{$search}%")
+                    ->orWhere('product_code', 'like', "%{$search}%");
+            });
+        }
+
+        if ($request->filled('product_type')) {
+            $query->where('product_type', $request->string('product_type')->toString());
+        }
+
+        if ($request->filled('grade')) {
+            $query->where('grade', $request->string('grade')->toString());
+        }
+
+        if ($request->has('is_active')) {
+            $query->where('is_active', $request->boolean('is_active'));
+        }
+
+        return ProductResource::collection($query->paginate());
     }
 
     public function store(StoreProductRequest $request): JsonResponse

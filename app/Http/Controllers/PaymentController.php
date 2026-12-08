@@ -44,6 +44,10 @@ class PaymentController extends Controller
             $query->where('transaction_status', $request->string('transaction_status')->toString());
         }
 
+        if ($request->filled('payment_method')) {
+            $query->where('payment_method', $request->string('payment_method')->toString());
+        }
+
         return PaymentResource::collection($query->paginate());
     }
 

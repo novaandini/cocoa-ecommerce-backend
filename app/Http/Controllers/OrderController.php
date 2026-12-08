@@ -49,6 +49,11 @@ class OrderController extends Controller
             $query->where('payment_status', $request->string('payment_status')->toString());
         }
 
+        if ($request->filled('search')) {
+            $search = $request->string('search')->toString();
+            $query->where('order_number', 'like', "%{$search}%");
+        }
+
         return OrderResource::collection($query->paginate());
     }
 
